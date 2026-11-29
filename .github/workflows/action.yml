@@ -66,7 +66,6 @@ jobs:
         ALIYUN_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
         DOMAINS: ${{ secrets.DOMAINS }}
         ALIYUN_CDN_DOMAINS: ${{ secrets.ALIYUN_CDN_DOMAINS }}
-        CERT_DIR: ${{ github.workspace }}/certs
       run: python upload_certs_to_aliyun.py
 
     - name: Clean up
