@@ -20,15 +20,38 @@
 
 ### 第二步：配置阿里云访问密钥（AK/SK）
 
-为了能让 GitHub 的脚本有权限操作您的阿里云账户，您需要提供一个具有相应权限的 AccessKey。
+1. 登录[阿里云控制台](https://homenew.console.aliyun.com/)，在 **访问控制 (RAM)** 创建专用用户。
+2. 为用户创建并绑定以下自定义权限策略。将示例账号 ID `1234567890123456`、`example.com` 和 CDN 域名替换为实际值。每个 DNS 托管主域和 CDN 加速域名均需列出对应资源。
+3. 为该用户创建 AccessKey，并将 AK/SK 保存到 GitHub Actions Secrets。
 
-1. 登录[阿里云控制台](https://homenew.console.aliyun.com/)，进入 **访问控制 (RAM)** 页面
-2. 创建一个专用于此项目的用户（推荐，出于安全最佳实践）
-3. 为该用户授权以下策略权限：
-   - `AliyunDNSFullAccess`（管理 DNS 解析，用于自动验证域名所有权）
-   - `AliyunCDNFullAccess`（管理 CDN，用于上传和部署证书）
-   - `AliyunYundunCertFullAccess`（管理 SSL 证书服务）
-4. 为这个用户创建一个 **AccessKey (AK/SK)**，并妥善保存
+```json
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "alidns:DescribeDomainRecords",
+        "alidns:AddDomainRecord",
+        "alidns:DeleteDomainRecord"
+      ],
+      "Resource": ["acs:alidns::1234567890123456:domain/example.com"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["cdn:SetCdnDomainSSLCertificate"],
+      "Resource": [
+        "acs:cdn:*:1234567890123456:domain/example.com",
+        "acs:cdn:*:1234567890123456:domain/cdn.example.com"
+      ]
+    }
+  ]
+}
+```
+
+DNS 权限用于 acme.sh 的 DNS-01 TXT 记录查询、创建和清理。CDN 权限用于上传并更新指定域名的 HTTPS 证书。域名资源使用实际加速域名，DNS 资源使用解析托管的主域。此工作流直接上传证书内容，无需数字证书服务的全量权限。DNS 权限覆盖所列主域下的解析记录，请仅填写需要签发的主域。
+
+参考 [DNS 授权文档](https://help.aliyun.com/zh/dns/api-alidns-2015-01-09-adddomainrecord) 和 [CDN 证书接口授权文档](https://help.aliyun.com/zh/cdn/developer-reference/api-cdn-2018-05-10-setcdndomainsslcertificate/)。
 
 ### 第三步：在 GitHub 仓库中设置秘密变量
 
