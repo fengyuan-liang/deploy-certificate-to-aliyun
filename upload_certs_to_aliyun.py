@@ -34,6 +34,27 @@ def read_non_empty(path: Path) -> str:
     return text
 
 
+def match_cert_domain(cdn_domain: str, domains: list[str]) -> str | None:
+    """按精确匹配或最长后缀匹配，将 CDN 域名映射到 DOMAINS 中对应的证书域名。"""
+    target = cdn_domain.strip().rstrip(".").lower()
+    if target.startswith("*."):
+        target = target[2:]
+
+    best_match: str | None = None
+    best_len = -1
+    for domain in domains:
+        candidate = domain.strip().rstrip(".").lower()
+        if candidate.startswith("*."):
+            candidate = candidate[2:]
+        if not candidate:
+            continue
+        if target == candidate or target.endswith("." + candidate):
+            if len(candidate) > best_len:
+                best_match = domain
+                best_len = len(candidate)
+    return best_match
+
+
 def upload_certificate(
     client: AcsClient,
     cdn_domain: str,
@@ -65,17 +86,19 @@ def main() -> int:
     domains = split_csv(get_env_var("DOMAINS"))
     cdn_domains = split_csv(get_env_var("ALIYUN_CDN_DOMAINS"))
 
-    if len(domains) != len(cdn_domains):
-        raise ValueError(
-            f"DOMAINS ({len(domains)}) and ALIYUN_CDN_DOMAINS ({len(cdn_domains)}) "
-            f"must have equal length: {domains} vs {cdn_domains}"
-        )
-
     client = AcsClient(access_key_id, access_key_secret, REGION)
 
     # 单个域名失败不阻断其他域名，最后汇总退出码，CI 能正确感知失败
     failures: list[str] = []
-    for domain, cdn_domain in zip(domains, cdn_domains):
+    for cdn_domain in cdn_domains:
+        domain = match_cert_domain(cdn_domain, domains)
+        if domain is None:
+            print(
+                f"[FAIL] {cdn_domain}: No matching certificate domain found in DOMAINS ({domains})",
+                file=sys.stderr,
+            )
+            failures.append(cdn_domain)
+            continue
         cert_path = CERT_DIR / domain / "fullchain.pem"
         key_path = CERT_DIR / domain / "privkey.pem"
         try:
